@@ -97,9 +97,9 @@ flowchart TD
   2. `scenario-2`: Payment Gateway Timeout & Cascade (`checkout-gateway`)
   3. `scenario-3`: Auth Token Refresh Storm (`auth-service`)
 
-| Neutral Workspace Onboarding | Active Custom Investigation | Mobile Responsive Workspace |
+| Neutral Onboarding (`What went wrong?`) | Compact Custom Investigation Modal | Mobile Responsive Onboarding |
 | :---: | :---: | :---: |
-| ![Neutral Workspace](screenshots/ux-hardening/workspace-neutral-desktop-1440.png) | ![Active Investigation](screenshots/ux-hardening/workspace-active-desktop-1440.png) | ![Mobile Workspace](screenshots/ux-hardening/workspace-neutral-mobile-390.png) |
+| ![Neutral Onboarding](screenshots/ux-simplification/after-neutral-desktop-1440.png) | ![Compact Custom Modal](screenshots/ux-simplification/after-compact-modal-desktop-1440.png) | ![Mobile Onboarding](screenshots/ux-simplification/after-neutral-mobile-390.png) |
 
 | Live Investigation & Tool Calling | Bidirectional State Sync & Remediation | Postmortem Studio |
 | :---: | :---: | :---: |

@@ -171,6 +171,10 @@ export function NeutralOnboarding({
           </p>
         )}
 
+        <p className="text-center text-[11px] text-slate-400 font-sans">
+          Secrets are auto-redacted on ingest. Evidence is sent to the active AI provider only when you start analysis.
+        </p>
+
         {/* Compact Synthetic Scenario Cards */}
         <div className="space-y-2.5">
           <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold text-center">
