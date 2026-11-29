@@ -7,7 +7,7 @@ test.describe("Workspace Scrolling, Smart Auto-Scroll & Markdown Typography", ()
     test.setTimeout(90000);
     await page.setViewportSize({ width: 1440, height: 820 });
     await page.goto("/workspace?scenario=scenario-1");
-    await expect(page.locator("text=Live AI")).toBeVisible({ timeout: 10000 });
+    await expect(page.locator("text=Live AI").first()).toBeVisible({ timeout: 10000 });
 
     // Send a prompt requesting structured headings (####) and nested numbered lists
     const textarea = page.locator("textarea[aria-label='Message input']");
@@ -121,7 +121,7 @@ test.describe("Workspace Scrolling, Smart Auto-Scroll & Markdown Typography", ()
     });
 
     await page.goto("/workspace?scenario=scenario-1");
-    await expect(page.locator("text=Live AI")).toBeVisible();
+    await expect(page.locator("text=Live AI").first()).toBeVisible();
     await page.fill('textarea[aria-label="Message input"]', "stream partial table");
     await page.click('button[aria-label="Send message"]');
     await expect(page.locator("text=trailing pipe without separator")).toBeVisible({ timeout: 5000 });

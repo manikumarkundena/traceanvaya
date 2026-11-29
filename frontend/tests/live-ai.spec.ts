@@ -58,7 +58,7 @@ test.describe("Live Gemini AI + CopilotKit + AG-UI End-to-End Investigation", ()
     await page.goto("/workspace?scenario=scenario-1");
 
     // 1. Verify Live AI mode badge is active (not Demo Mode)
-    await expect(page.locator("text=Live AI")).toBeVisible({ timeout: 10000 });
+    await expect(page.locator("text=Live AI").first()).toBeVisible({ timeout: 10000 });
 
     // 2. Ask Gemini to analyze the incident, call tools, and update state
     const textarea = page.locator("textarea[aria-label='Message input']");

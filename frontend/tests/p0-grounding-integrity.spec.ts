@@ -10,7 +10,7 @@ test.describe("P0 Evidence Grounding & Demo Mode Integrity", () => {
 
     await page.goto("/workspace", { waitUntil: "domcontentloaded" });
     await page.waitForSelector('textarea[aria-label="Message input"]');
-    await expect(page.locator("text=Backend Offline")).toBeVisible({ timeout: 10000 });
+    await expect(page.locator("text=Backend Offline").first()).toBeVisible({ timeout: 10000 });
 
     const springBootLogs = [
       "2026-11-29 10:15:42.891 ERROR 12345 --- [nio-8080-exec-4] com.zaxxer.hikari.pool.HikariPool : HikariPool-1 - Connection is not available, request timed out after 30000ms.",
@@ -50,7 +50,7 @@ test.describe("P0 Evidence Grounding & Demo Mode Integrity", () => {
     });
 
     await page.goto("/workspace?scenario=scenario-1", { waitUntil: "domcontentloaded" });
-    await expect(page.locator("text=Live AI")).toBeVisible({ timeout: 10000 });
+    await expect(page.locator("text=Live AI").first()).toBeVisible({ timeout: 10000 });
   });
 
   test("Custom investigation in Demo Mode gives truthful status with zero synthetic contamination", async ({
@@ -82,7 +82,7 @@ test.describe("P0 Evidence Grounding & Demo Mode Integrity", () => {
     );
     await page.click('button[aria-label="Send message"]');
 
-    await expect(page.locator("text=Custom Investigation in Demo Mode (Live AI Unavailable)")).toBeVisible();
+    await expect(page.locator("text=No Evidence Loaded")).toBeVisible();
     await expect(page.locator("text=order-billing-service")).toHaveCount(0);
     await expect(page.locator("text=[ev-104]")).toHaveCount(0);
     await expect(page.locator("button:has-text('Load example')")).toHaveCount(0);
@@ -114,7 +114,7 @@ test.describe("P0 Evidence Grounding & Demo Mode Integrity", () => {
     });
 
     await page.goto("/workspace?scenario=scenario-1", { waitUntil: "domcontentloaded" });
-    await expect(page.locator("text=Live AI")).toBeVisible({ timeout: 10000 });
+    await expect(page.locator("text=Live AI").first()).toBeVisible({ timeout: 10000 });
 
     await page.fill('textarea[aria-label="Message input"]', "Analyze the pool timeout and propose a fix plan.");
     await page.click('button[aria-label="Send message"]');

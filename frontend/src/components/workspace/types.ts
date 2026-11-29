@@ -12,6 +12,13 @@ export interface EvidenceItem {
   trace_id?: string | null;
 }
 
+export type WorkspaceConnectionStatus =
+  | "connecting"
+  | "live"
+  | "demo"
+  | "offline"
+  | "provider_unavailable";
+
 export interface InvestigationState {
   session_id: string;
   project_name?: string;
@@ -25,6 +32,8 @@ export interface InvestigationState {
   findings: string[];
   hypotheses: string[];
   proposed_remediations: string[];
+  uncertainty_notes?: string[];
+  missing_evidence?: string[];
   active_remediation_approval: string;
   notes: string;
 }

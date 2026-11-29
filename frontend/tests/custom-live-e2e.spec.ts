@@ -32,7 +32,7 @@ test.describe("Custom Multi-Service Investigation End-to-End (Live Gemini + Copi
 
     // 1. Open custom investigation entry
     await page.goto("/workspace?new=1");
-    await expect(page.locator("text=Live AI")).toBeVisible({ timeout: 10000 });
+    await expect(page.locator("text=Live AI").first()).toBeVisible({ timeout: 10000 });
     await expect(page.locator('h2:has-text("Investigate your own incident")')).toBeVisible();
 
     await page.fill("#custom-project-input", "NovaPay Checkout");

@@ -38,19 +38,50 @@ class RemediationItem(BaseModel):
     approved_at: Optional[str] = None
 
 
+class ObservedFact(BaseModel):
+    statement: str
+    evidence_ids: List[str] = Field(default_factory=list)
+    category: str = "observation"  # observation, runtime_metric, error_event, lifecycle, config
+
+
+class HypothesisRecord(BaseModel):
+    id: str
+    statement: str
+    supporting_evidence_ids: List[str] = Field(default_factory=list)
+    contradicting_evidence_ids: List[str] = Field(default_factory=list)
+    confidence: str = "MEDIUM"  # LOW, MEDIUM, HIGH
+    status: str = "ACTIVE"  # ACTIVE, REVISED, RETRACTED, CONFIRMED
+    uncertainty_notes: str = ""
+
+
+class RemediationProposal(BaseModel):
+    id: str
+    title: str
+    kind: str = "DIAGNOSTIC"  # DIAGNOSTIC, CONFIG_CHANGE, MITIGATION
+    risk_level: str = "MEDIUM"  # LOW, MEDIUM, HIGH
+    prerequisites: List[str] = Field(default_factory=list)
+    potential_impact: str = ""
+    steps: List[str] = Field(default_factory=list)
+
+
 class InvestigationState(BaseModel):
     session_id: str = "default-session"
     project_name: str = ""
     incident_title: str = "Investigating Incident"
     incident_description: str = ""
     severity: str = "HIGH"  # UNKNOWN, LOW, MEDIUM, HIGH, CRITICAL
-    status: str = "INVESTIGATING"  # INVESTIGATING, HYPOTHESIS_FORMED, MITIGATED, RESOLVED
+    status: str = "INVESTIGATING"  # IDLE, INVESTIGATING, HYPOTHESIS_FORMED, MITIGATED, RESOLVED
     affected_service: str = "unknown"
     source_labels: List[str] = Field(default_factory=list)
     selected_evidence_ids: List[str] = Field(default_factory=list)
     findings: List[str] = Field(default_factory=list)
     hypotheses: List[str] = Field(default_factory=list)
     proposed_remediations: List[str] = Field(default_factory=list)
+    observed_facts: List[ObservedFact] = Field(default_factory=list)
+    hypothesis_records: List[HypothesisRecord] = Field(default_factory=list)
+    uncertainty_notes: List[str] = Field(default_factory=list)
+    missing_evidence: List[str] = Field(default_factory=list)
+    remediation_proposals: List[RemediationProposal] = Field(default_factory=list)
     active_remediation_approval: str = "NONE"  # NONE, PENDING, APPROVED, REJECTED
     notes: str = ""
 

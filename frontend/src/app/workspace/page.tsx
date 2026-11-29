@@ -1,7 +1,13 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { EvidenceItem, InvestigationState, ChatMessage, ProviderCatalog } from "@/components/workspace/types";
+import {
+  EvidenceItem,
+  InvestigationState,
+  ChatMessage,
+  ProviderCatalog,
+  WorkspaceConnectionStatus,
+} from "@/components/workspace/types";
 import { WorkspaceHeader } from "@/components/workspace/WorkspaceHeader";
 import { ChatPanel } from "@/components/chat/ChatPanel";
 import { InvestigationCanvas } from "@/components/workspace/InvestigationCanvas";
@@ -21,7 +27,7 @@ const BACKEND_URL =
   (process.env.NODE_ENV === "development" ? "http://127.0.0.1:8000" : "");
 
 function WorkspaceContent() {
-  const [currentScenario, setCurrentScenario] = useState<string>("scenario-1");
+  const [currentScenario, setCurrentScenario] = useState<string>("none");
   const [sessionId, setSessionId] = useState<string>(() => {
     if (typeof window !== "undefined") {
       const existing = window.sessionStorage.getItem("traceanvaya_session_id");
@@ -40,6 +46,7 @@ function WorkspaceContent() {
   );
   const [backendSynced, setBackendSynced] = useState<boolean>(false);
   const [aiMode, setAiMode] = useState<"live" | "demo">("demo");
+  const [providerFailed, setProviderFailed] = useState<boolean>(false);
   const initPromiseRef = useRef<Promise<{ sid: string; token: string }> | null>(null);
   const [providerCatalog, setProviderCatalog] = useState<ProviderCatalog | null>(null);
   const [pendingPastedLogs, setPendingPastedLogs] = useState<{
@@ -181,9 +188,9 @@ function WorkspaceContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Investigation State (starts clean with metadata; populates progressively)
+  // Investigation State (starts neutral with no active incident until telemetry is loaded)
   const [canvasState, setCanvasState] = useState<InvestigationState>(() =>
-    createInitialCanvasState(sessionId, "scenario-1")
+    createInitialCanvasState(sessionId, "none")
   );
   const [stateSyncSuccess, setStateSyncSuccess] = useState<boolean>(false);
 
@@ -212,9 +219,14 @@ function WorkspaceContent() {
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const chatBottomRef = useRef<HTMLDivElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const skipNextScenarioLoadRef = useRef<boolean>(false);
 
   // Load telemetry when scenario changes
   useEffect(() => {
+    if (skipNextScenarioLoadRef.current) {
+      skipNextScenarioLoadRef.current = false;
+      return;
+    }
     loadScenarioTelemetry(currentScenario);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentScenario]);
@@ -247,7 +259,7 @@ function WorkspaceContent() {
     setSeverityFilter("ALL");
     setSourceFilter("ALL");
 
-    if (scenarioKey === "custom") {
+    if (scenarioKey === "none" || scenarioKey === "custom") {
       if (BACKEND_URL) {
         try {
           const { sid, token } = await ensureSession();
@@ -260,6 +272,7 @@ function WorkspaceContent() {
           // Ignore offline reset
         }
       }
+      setBackendSynced(false);
       setEvidenceList([]);
       setSelectedEvidence(null);
       setMessages([
@@ -267,8 +280,9 @@ function WorkspaceContent() {
           id: `msg-init-${Date.now()}`,
           role: "assistant",
           content:
-            "**Custom Investigation Mode** — Started with **0** evidence records (no synthetic scenario logs).\n\n" +
-            "Upload or paste your own application logs using **New Investigation** in the header or the paperclip button below before asking the investigator to analyze.",
+            scenarioKey === "none"
+              ? "Ready to investigate. Choose **Investigate Your Own Logs** or **Explore Demo Incidents** above, or paste application logs directly below."
+              : "**Custom Investigation** — Started with **0** evidence records (no synthetic logs). Upload or paste your own logs to begin.",
           timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         },
       ]);
@@ -698,6 +712,33 @@ function WorkspaceContent() {
 
     setMessages((prev) => [...prev, userMsg]);
     if (!textToSend) setInputMessage("");
+
+    // Prevent incident analysis when no evidence is loaded, while allowing general help
+    if (evidenceList.length === 0) {
+      const lowerNoEv = text.toLowerCase();
+      const isGeneralQuestion =
+        lowerNoEv.includes("how does") ||
+        lowerNoEv.includes("what is") ||
+        lowerNoEv.includes("format") ||
+        lowerNoEv.includes("supported") ||
+        lowerNoEv === "help" ||
+        lowerNoEv === "hi" ||
+        lowerNoEv === "hello";
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `msg-noev-${Date.now() + 1}`,
+          role: isGeneralQuestion ? "assistant" : "system",
+          content: isGeneralQuestion
+            ? "TraceAnvaya analyzes `.log`, `.txt`, `.json`, and `.jsonl` telemetry with secret redaction, timeline replay, and evidence-grounded AI tools. Click **Investigate Your Own Logs**, paste multiline logs below, or click **Explore Demo Incidents** to load a synthetic scenario."
+            : "**No Evidence Loaded**: Cannot analyze an incident because no logs are currently ingested in this workspace.\n\nUse **Investigate Your Own Logs** (or paste multiline logs directly here) or click **Explore Demo Incidents** to load a synthetic scenario first.",
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
+      ]);
+      return;
+    }
+
     setIsGenerating(true);
 
     const controller = new AbortController();
@@ -1221,7 +1262,10 @@ function WorkspaceContent() {
       setSelectedEvidence(null);
     }
 
-    setCurrentScenario("custom");
+    if (currentScenario !== "custom") {
+      skipNextScenarioLoadRef.current = true;
+      setCurrentScenario("custom");
+    }
     setCanvasState(nextState);
     setSourceFilter("ALL");
     setSeverityFilter("ALL");
@@ -1291,6 +1335,17 @@ function WorkspaceContent() {
     }
   };
 
+  const connectionStatus: WorkspaceConnectionStatus =
+    backendStatus === "checking"
+      ? "connecting"
+      : backendStatus === "offline" && Boolean(BACKEND_URL)
+      ? "offline"
+      : providerFailed || (backendOnline && aiMode === "demo" && currentScenario === "custom")
+      ? "provider_unavailable"
+      : aiMode === "live"
+      ? "live"
+      : "demo";
+
   return (
     <div className="flex flex-col h-dvh w-full bg-[#060908] text-foreground overflow-hidden font-sans">
       {/* Workspace Header */}
@@ -1298,6 +1353,7 @@ function WorkspaceContent() {
         canvasState={canvasState}
         stateSyncSuccess={stateSyncSuccess}
         currentScenario={currentScenario}
+        connectionStatus={connectionStatus}
         providerCatalog={providerCatalog}
         onScenarioChange={setCurrentScenario}
         onNewCustomInvestigation={() => setShowCustomModal(true)}
@@ -1347,6 +1403,7 @@ function WorkspaceContent() {
             inputMessage={inputMessage}
             isGenerating={isGenerating}
             aiMode={aiMode}
+            connectionStatus={connectionStatus}
             backendStatus={backendStatus}
             hasBackendUrl={Boolean(BACKEND_URL)}
             hasEvidence={evidenceList.length > 0}
@@ -1354,6 +1411,8 @@ function WorkspaceContent() {
             pendingPastedLogs={pendingPastedLogs}
             onIngestPastedLogs={handleIngestPastedLogs}
             onDismissPastedLogs={() => setPendingPastedLogs(null)}
+            onNewCustomInvestigation={() => setShowCustomModal(true)}
+            onSelectScenario={setCurrentScenario}
             onInputChange={setInputMessage}
             onSendMessage={handleSendMessage}
             onCancelGeneration={handleCancelGeneration}

@@ -83,8 +83,15 @@ test.describe("TraceAnvaya Platform Verification", () => {
 
     await page.goto("/workspace");
 
-    // Verify incident header
-    await expect(page.locator("text=Database Connection Pool Exhaustion").first()).toBeVisible();
+    // Verify neutral initial workspace (no active incident, UNKNOWN severity, 0 evidence)
+    await expect(page.locator("text=No Active Investigation").first()).toBeVisible();
+    await expect(page.locator("button:visible:has-text('Evidence (0)')").first()).toBeVisible();
+    await expect(page.locator("button:has-text('Investigate Your Own Logs')")).toBeVisible();
+    await expect(page.locator("button:has-text('Explore Demo Incidents')")).toBeVisible();
+
+    // Launch demo incident via onboarding action
+    await page.click("button:has-text('Explore Demo Incidents')");
+    await expect(page.locator("text=Database Connection Pool Exhaustion").first()).toBeVisible({ timeout: 10000 });
 
     // Verify no 422 error banner
     await expect(page.locator("text=Runtime info request failed with status 422")).not.toBeVisible();
@@ -124,12 +131,12 @@ test.describe("TraceAnvaya Platform Verification", () => {
 
   test("Workspace TEST B — User manual state edit and Remediation Review", async ({ page }) => {
     await page.goto("/workspace?scenario=scenario-1");
+    await expect(page.locator("text=Synced with backend").first()).toBeVisible({ timeout: 10000 });
 
     // Load example investigation to populate remediation plan for review
     const loadExampleBtn = page.locator("button:has-text('Load example')");
-    if (await loadExampleBtn.isVisible()) {
-      await loadExampleBtn.click();
-    }
+    await expect(loadExampleBtn).toBeVisible({ timeout: 5000 });
+    await loadExampleBtn.click();
 
     // Edit incident title
     const titleInput = page.locator("#incident-title-input");

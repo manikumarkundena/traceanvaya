@@ -576,10 +576,13 @@ Evidence analysis and automated correlation confirmed anomalies across {len(item
 {chr(10).join(f"- **{e_id}**: Correlated diagnostic event." for e_id in state.selected_evidence_ids) if state.selected_evidence_ids else "- Diagnostic signals verified in log stream."}
 
 ## 5. Root Cause Analysis
-{chr(10).join(f"- {h}" for h in state.hypotheses) if state.hypotheses else f"- Root cause isolated to {state.affected_service}."}
+{chr(10).join(f"- {h}" for h in state.hypotheses) if state.hypotheses else "- No root-cause hypothesis established yet."}
 
-## 6. Action Items & Remediation
-{chr(10).join(f"- {r}" for r in state.proposed_remediations) if state.proposed_remediations else "- Standard automated recovery runbook."}
+## 6. Uncertainty & Missing Evidence
+{chr(10).join(f"- {u}" for u in [*state.uncertainty_notes, *state.missing_evidence]) if (state.uncertainty_notes or state.missing_evidence) else "- No unresolved uncertainty notes recorded."}
+
+## 7. Action Items & Remediation
+{chr(10).join(f"- {r}" for r in state.proposed_remediations) if state.proposed_remediations else "- No remediation plan proposed yet."}
 - Operator Approval State: **{state.active_remediation_approval}**
 
 ---

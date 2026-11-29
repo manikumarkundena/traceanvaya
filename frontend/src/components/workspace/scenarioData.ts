@@ -236,16 +236,19 @@ export function createInitialCanvasState(
 ): InvestigationState {
   const preset = SCENARIO_PRESETS[scenarioKey];
   if (!preset) {
+    const isNeutral = scenarioKey === "none";
     return {
       session_id: sessionId,
-      incident_title: "Untitled Investigation",
-      severity: "MEDIUM",
-      status: "INVESTIGATING",
+      incident_title: isNeutral ? "No Active Investigation" : "Custom Investigation",
+      severity: "UNKNOWN",
+      status: isNeutral ? "IDLE" : "INVESTIGATING",
       affected_service: "unassigned",
       selected_evidence_ids: [],
       findings: [],
       hypotheses: [],
       proposed_remediations: [],
+      uncertainty_notes: [],
+      missing_evidence: [],
       active_remediation_approval: "NONE",
       notes: "",
     };
@@ -261,6 +264,8 @@ export function createInitialCanvasState(
     findings: [],
     hypotheses: [],
     proposed_remediations: [],
+    uncertainty_notes: [],
+    missing_evidence: [],
     active_remediation_approval: "NONE",
     notes: "",
   };

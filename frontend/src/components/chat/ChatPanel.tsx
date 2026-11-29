@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowDown, Paperclip, Send, Sparkles, Square } from "lucide-react";
-import { ChatMessage } from "../workspace/types";
+import { ArrowDown, FolderPlus, Paperclip, PlayCircle, Send, Sparkles, Square } from "lucide-react";
+import { ChatMessage, WorkspaceConnectionStatus } from "../workspace/types";
+import { formatConnectionLabel } from "../workspace/WorkspaceHeader";
 import { MessageItem } from "./MessageItem";
 
 interface ChatPanelProps {
@@ -10,6 +11,7 @@ interface ChatPanelProps {
   inputMessage: string;
   isGenerating: boolean;
   aiMode: "live" | "demo";
+  connectionStatus?: WorkspaceConnectionStatus;
   backendStatus?: "checking" | "online" | "offline";
   hasBackendUrl?: boolean;
   hasEvidence: boolean;
@@ -17,6 +19,8 @@ interface ChatPanelProps {
   pendingPastedLogs?: { rawContent: string; lineCount: number } | null;
   onIngestPastedLogs?: (mode: "new" | "append") => void;
   onDismissPastedLogs?: () => void;
+  onNewCustomInvestigation?: () => void;
+  onSelectScenario?: (scenarioKey: string) => void;
   onInputChange: (value: string) => void;
   onSendMessage: (text?: string) => void;
   onCancelGeneration?: () => void;
@@ -33,18 +37,24 @@ const SUGGESTED_PROMPTS = [
   { label: "Propose a remediation plan", prompt: "Propose a remediation plan for operator review." },
 ] as const;
 
+const GENERAL_HELP_PROMPTS = [
+  { label: "How does TraceAnvaya work?", prompt: "How does TraceAnvaya work?" },
+  { label: "Supported log formats", prompt: "What log formats are supported?" },
+] as const;
+
 export function ChatPanel({
   messages,
   inputMessage,
   isGenerating,
   aiMode,
-  backendStatus = "online",
-  hasBackendUrl = true,
+  connectionStatus = "demo",
   hasEvidence,
-  currentScenario = "scenario-1",
+  currentScenario = "none",
   pendingPastedLogs = null,
   onIngestPastedLogs,
   onDismissPastedLogs,
+  onNewCustomInvestigation,
+  onSelectScenario,
   onInputChange,
   onSendMessage,
   onCancelGeneration,
@@ -119,31 +129,27 @@ export function ChatPanel({
           </span>
           <span
             className={`text-[11px] px-2 py-0.5 rounded-full border font-sans font-medium ${
-              aiMode === "live"
+              connectionStatus === "live"
                 ? "bg-success/10 text-success border-success/25"
-                : backendStatus === "checking"
+                : connectionStatus === "connecting"
                 ? "bg-accent/10 text-accent border-accent/25"
-                : backendStatus === "offline" && hasBackendUrl
+                : connectionStatus === "offline" || connectionStatus === "provider_unavailable"
                 ? "bg-warning/10 text-warning border-warning/25"
-                : "bg-white/[0.04] text-slate-300 border-white/[0.1]"
+                : "bg-white/[0.04] text-slate-200 border-white/[0.12]"
             }`}
             title={
-              aiMode === "live"
+              connectionStatus === "live"
                 ? "Connected to live LLM provider"
-                : backendStatus === "checking"
+                : connectionStatus === "connecting"
                 ? "Checking backend health and AI provider status"
-                : backendStatus === "offline" && hasBackendUrl
+                : connectionStatus === "offline"
                 ? "Backend unreachable or waking up"
-                : "Running in deterministic demo mode (no external LLM key configured)"
+                : connectionStatus === "provider_unavailable"
+                ? "Backend online, but no live AI provider is available"
+                : "Running in deterministic demo mode (synthetic scenarios only)"
             }
           >
-            {aiMode === "live"
-              ? "Live AI"
-              : backendStatus === "checking"
-              ? "Connecting..."
-              : backendStatus === "offline" && hasBackendUrl
-              ? "Backend Offline"
-              : "Demo Mode"}
+            {formatConnectionLabel(connectionStatus)}
           </span>
         </div>
         <span className="text-xs text-muted font-sans">{msgCountLabel}</span>
@@ -157,31 +163,39 @@ export function ChatPanel({
         aria-label="Investigation conversation"
         className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-5 focus:outline-none"
       >
-        {/* First-Use Onboarding Guide (visible at start of investigation, hides naturally once user engages) */}
-        {messages.length <= 1 && (
-          <div className="p-4 sm:p-5 rounded-xl border border-white/[0.08] bg-[#0D1411] space-y-2.5 max-w-2xl">
-            <h3 className="text-sm font-semibold text-foreground font-sans">
-              {hasEvidence ? "How to investigate this incident" : "Welcome to TraceAnvaya"}
-            </h3>
-            <p className="text-xs sm:text-sm text-muted leading-relaxed font-sans">
-              {hasEvidence
-                ? "Start by asking the investigator a question or choosing a suggested prompt below:"
-                : "Investigate simulated production incidents grounded in application telemetry:"}
-            </p>
-            <ol className="list-decimal pl-5 space-y-1 text-xs sm:text-sm text-slate-300 font-sans">
-              {!hasEvidence && (
-                <li>
-                  Select a demo incident from the header or upload a log file (
-                  <code className="font-mono text-accent">.log</code>,{" "}
-                  <code className="font-mono text-accent">.txt</code>,{" "}
-                  <code className="font-mono text-accent">.json</code>).
-                </li>
+        {/* Concise Interactive Onboarding (when workspace has no evidence or is freshly initialized) */}
+        {!hasEvidence && messages.length <= 1 && (
+          <div className="p-4 sm:p-5 rounded-xl border border-white/[0.1] bg-[#0D1411] space-y-3.5 max-w-2xl">
+            <div className="space-y-1">
+              <h3 className="text-sm font-semibold text-foreground font-sans">
+                Start an Incident Investigation
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-sans">
+                No telemetry is loaded yet. Upload or paste your own logs, or explore a pre-built synthetic incident.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              {onNewCustomInvestigation && (
+                <button
+                  type="button"
+                  onClick={onNewCustomInvestigation}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-accent text-[#050807] text-xs font-semibold hover:bg-accent/90 transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent font-sans"
+                >
+                  <FolderPlus className="w-3.5 h-3.5" />
+                  <span>Investigate Your Own Logs</span>
+                </button>
               )}
-              <li>Ask the investigator to analyze the error spike or identify the root cause.</li>
-              <li>Click any <code className="font-mono text-accent">[ev-XXX]</code> badge to inspect raw log evidence.</li>
-              <li>Step through the chronological Timeline and review proposed remediations.</li>
-              <li>Export a Markdown postmortem report from Postmortem Studio.</li>
-            </ol>
+              {onSelectScenario && (
+                <button
+                  type="button"
+                  onClick={() => onSelectScenario("scenario-1")}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#121D18] hover:bg-[#172620] border border-white/[0.14] hover:border-accent/40 text-xs font-medium text-slate-100 transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent font-sans"
+                >
+                  <PlayCircle className="w-3.5 h-3.5 text-accent" />
+                  <span>Explore Demo Incidents</span>
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -263,8 +277,8 @@ export function ChatPanel({
 
       {/* Contextual Suggested Prompts */}
       <div className="px-4 py-2.5 border-t border-white/[0.06] bg-[#090F0C] flex items-center gap-2 overflow-x-auto">
-        <span className="text-xs text-muted flex-shrink-0 font-sans">Suggested:</span>
-        {SUGGESTED_PROMPTS.map((item) => (
+        <span className="text-xs text-slate-300 flex-shrink-0 font-sans">Suggested:</span>
+        {(hasEvidence ? SUGGESTED_PROMPTS : GENERAL_HELP_PROMPTS).map((item) => (
           <button
             key={item.label}
             type="button"
@@ -319,10 +333,15 @@ export function ChatPanel({
                 onSendMessage();
               }
             }}
-            placeholder="Ask the investigator to analyze logs, trace errors, or propose remediation..."
+            placeholder={
+              hasEvidence
+                ? "Ask the investigator to analyze logs, trace errors, or propose remediation..."
+                : "Paste application logs here, or ask how TraceAnvaya works..."
+            }
             aria-label="Message input"
+            aria-busy={isGenerating}
             rows={1}
-            className="flex-1 bg-transparent py-1.5 text-xs sm:text-sm text-foreground placeholder:text-slate-500 focus:outline-none resize-none min-h-[36px] max-h-[140px] font-sans leading-relaxed"
+            className="flex-1 bg-transparent py-1.5 text-xs sm:text-sm text-foreground placeholder:text-slate-400 focus:outline-none resize-none min-h-[36px] max-h-[140px] font-sans leading-relaxed"
           />
 
           {isGenerating && onCancelGeneration ? (
@@ -348,9 +367,15 @@ export function ChatPanel({
             </button>
           )}
         </div>
-        <div className="mt-1.5 px-1 flex items-center justify-between text-[11px] text-slate-500 font-sans">
+        <div className="mt-1.5 px-1 flex items-center justify-between text-[11px] text-slate-400 font-sans">
           <span>Enter to send &bull; Shift+Enter for new line</span>
-          <span>Synthetic investigation environment</span>
+          <span>
+            {!hasEvidence
+              ? "No telemetry loaded"
+              : currentScenario.startsWith("scenario-")
+              ? "Synthetic demo telemetry"
+              : "Custom investigation telemetry"}
+          </span>
         </div>
       </div>
     </section>

@@ -2,12 +2,13 @@ import React from "react";
 import Link from "next/link";
 import { Check, Cpu, FileText, FolderPlus, RotateCcw } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
-import { InvestigationState, ProviderCatalog } from "./types";
+import { InvestigationState, ProviderCatalog, WorkspaceConnectionStatus } from "./types";
 
 interface WorkspaceHeaderProps {
   canvasState: InvestigationState;
   stateSyncSuccess: boolean;
   currentScenario: string;
+  connectionStatus?: WorkspaceConnectionStatus;
   providerCatalog?: ProviderCatalog | null;
   onScenarioChange: (scenario: string) => void;
   onNewCustomInvestigation: () => void;
@@ -18,6 +19,8 @@ interface WorkspaceHeaderProps {
 
 function formatStatusLabel(status: string): string {
   switch (status) {
+    case "IDLE":
+      return "Ready";
     case "INVESTIGATING":
       return "Investigating";
     case "HYPOTHESIS_FORMED":
@@ -31,10 +34,32 @@ function formatStatusLabel(status: string): string {
   }
 }
 
+export function formatConnectionLabel(
+  status: WorkspaceConnectionStatus,
+  providerCatalog?: ProviderCatalog | null
+): string {
+  switch (status) {
+    case "connecting":
+      return "Connecting";
+    case "live":
+      return providerCatalog?.active_provider
+        ? `Live AI · ${providerCatalog.active_provider}`
+        : "Live AI";
+    case "offline":
+      return "Backend Offline";
+    case "provider_unavailable":
+      return "Provider Unavailable";
+    case "demo":
+    default:
+      return "Demo Mode";
+  }
+}
+
 export function WorkspaceHeader({
   canvasState,
   stateSyncSuccess,
   currentScenario,
+  connectionStatus = "demo",
   providerCatalog,
   onScenarioChange,
   onNewCustomInvestigation,
@@ -42,12 +67,9 @@ export function WorkspaceHeader({
   onResetInvestigation,
   onOpenPostmortem,
 }: WorkspaceHeaderProps) {
-  const providerBadgeText =
-    providerCatalog?.mode === "live"
-      ? `Live: ${providerCatalog.active_provider}`
-      : providerCatalog?.mode === "local_ollama"
-      ? "Local Ollama"
-      : "Demo Mode";
+  const providerBadgeText = formatConnectionLabel(connectionStatus, providerCatalog);
+  const isSynthetic = currentScenario.startsWith("scenario-");
+  const isCustom = currentScenario === "custom";
   return (
     <header className="h-14 border-b border-white/[0.08] bg-[#0B110E] flex items-center justify-between gap-2 px-3 sm:px-6 flex-shrink-0 z-20">
       <div className="flex items-center gap-2 sm:gap-4 min-w-0 overflow-hidden">
@@ -71,6 +93,8 @@ export function WorkspaceHeader({
                 ? "bg-critical/15 text-critical border border-critical/30"
                 : canvasState.severity === "HIGH"
                 ? "bg-warning/15 text-warning border border-warning/30"
+                : canvasState.severity === "UNKNOWN"
+                ? "bg-white/[0.05] text-slate-300 border border-white/[0.12]"
                 : "bg-info/15 text-info border border-info/30"
             }`}
           >
@@ -78,6 +102,9 @@ export function WorkspaceHeader({
           </span>
           <span className="hidden md:inline-flex text-[11px] font-sans font-medium px-2 py-0.5 rounded bg-white/[0.04] text-accent border border-white/[0.08] flex-shrink-0">
             {formatStatusLabel(canvasState.status)}
+          </span>
+          <span className="hidden 2xl:inline-flex text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.03] text-slate-300 border border-white/[0.08] flex-shrink-0">
+            {isSynthetic ? "Synthetic Demo" : isCustom ? "Custom Logs" : "Neutral"}
           </span>
         </div>
       </div>
@@ -119,10 +146,11 @@ export function WorkspaceHeader({
           aria-label="Select incident scenario"
           className="bg-[#111915] border border-white/[0.1] text-xs rounded-lg px-2.5 py-1.5 text-foreground font-sans focus:outline-none focus:border-accent/80 focus:ring-1 focus:ring-accent/40 cursor-pointer transition-colors max-w-[165px] sm:max-w-none"
         >
-          <option value="scenario-1">Scenario 1: DB Pool Exhaustion</option>
-          <option value="scenario-2">Scenario 2: Gateway Timeout</option>
-          <option value="scenario-3">Scenario 3: Auth Rate Storm</option>
-          <option value="custom">Custom / Empty Workspace</option>
+          <option value="none">Neutral Workspace (No Incident)</option>
+          <option value="scenario-1">Demo 1: DB Pool Exhaustion</option>
+          <option value="scenario-2">Demo 2: Gateway Timeout</option>
+          <option value="scenario-3">Demo 3: Auth Rate Storm</option>
+          <option value="custom">Custom Investigation</option>
         </select>
 
         <button

@@ -130,7 +130,7 @@ export function InvestigationCanvas({
       {/* Optional Example Investigation Loader when fresh (synthetic scenarios only) */}
       {isFreshState && onLoadExampleInvestigation && isSyntheticScenario && (
         <div className="p-3.5 rounded-xl border border-dashed border-white/[0.12] bg-[#0B120F] flex items-center justify-between gap-3">
-          <div className="text-xs text-muted font-sans leading-relaxed">
+          <div className="text-xs text-slate-300 font-sans leading-relaxed">
             {backendSynced
               ? "Telemetry is synced with the backend. Ask the investigator to analyze the logs, or load an example completed walkthrough."
               : "Upload or paste logs, or sync an example scenario with the backend before running live analysis."}
@@ -243,6 +243,28 @@ export function InvestigationCanvas({
           </div>
         )}
       </section>
+
+      {/* 5b. Uncertainty & Missing Evidence (when reported by agent) */}
+      {((canvasState.uncertainty_notes && canvasState.uncertainty_notes.length > 0) ||
+        (canvasState.missing_evidence && canvasState.missing_evidence.length > 0)) && (
+        <section className="space-y-2">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-warning/90 font-sans">
+            Uncertainty &amp; Missing Evidence
+          </h4>
+          <div className="p-3 rounded-lg bg-warning/[0.05] border border-warning/25 space-y-1.5">
+            {canvasState.uncertainty_notes?.map((note, idx) => (
+              <p key={`unc-${idx}`} className="text-xs text-slate-200 font-sans leading-relaxed">
+                &bull; {note}
+              </p>
+            ))}
+            {canvasState.missing_evidence?.map((gap, idx) => (
+              <p key={`gap-${idx}`} className="text-xs text-slate-300 font-sans leading-relaxed">
+                &bull; Missing: {gap}
+              </p>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 6. Remediation Review */}
       <section className="space-y-2.5">
