@@ -51,9 +51,9 @@ When a failure spans multiple services, the evidence is often scattered across l
 
 <div align="center">
 
-| **8** | **3** | **26** |
+| **10** | **3** | **31** |
 | :---: | :---: | :---: |
-| Registered agent tools | Synthetic incident scenarios | Backend tests reported passing at submission |
+| Registered agent tools | Synthetic incident scenarios | Backend tests passing (`pytest`) |
 
 </div>
 
@@ -96,6 +96,10 @@ flowchart TD
   1. `scenario-1`: Database Connection Pool Exhaustion (`order-billing-service`)
   2. `scenario-2`: Payment Gateway Timeout & Cascade (`checkout-gateway`)
   3. `scenario-3`: Auth Token Refresh Storm (`auth-service`)
+
+| Neutral Workspace Onboarding | Active Custom Investigation | Mobile Responsive Workspace |
+| :---: | :---: | :---: |
+| ![Neutral Workspace](screenshots/ux-hardening/workspace-neutral-desktop-1440.png) | ![Active Investigation](screenshots/ux-hardening/workspace-active-desktop-1440.png) | ![Mobile Workspace](screenshots/ux-hardening/workspace-neutral-mobile-390.png) |
 
 | Live Investigation & Tool Calling | Bidirectional State Sync & Remediation | Postmortem Studio |
 | :---: | :---: | :---: |
@@ -182,18 +186,26 @@ sequenceDiagram
     Note over UI,AI: Next agent run includes the latest state
 ```
 
-### Eight registered agent tools
+### Ten registered agent tools
 
 | Tool | Responsibility |
 | --- | --- |
 | `search_logs` | Find relevant log evidence |
 | `get_log_entry` | Inspect a specific evidence record |
 | `summarize_log_patterns` | Summarize patterns across logs |
+| `get_incident_timeline` | Retrieve complete chronological startup, health, restart, and error timeline |
 | `correlate_services` | Connect evidence across service sources |
-| `update_investigation` | Update structured investigation information |
-| `add_hypothesis` | Record a root-cause hypothesis |
-| `propose_remediation` | Propose a plan for human review |
+| `update_investigation` | Update validated findings, severity, status, uncertainty, and missing evidence |
+| `add_hypothesis` | Record a root-cause hypothesis backed by verified evidence |
+| `revise_hypothesis` | Revise or retract an earlier hypothesis when new evidence contradicts it |
+| `propose_remediation` | Propose a diagnostic-first or risk-gated plan for human review |
 | `generate_postmortem` | Generate a structured incident summary |
+
+### Evidence-validation architecture
+
+- **Pasted-Log Detection & Ingestion Gate** ([logDetection.ts](frontend/src/lib/logDetection.ts), [workspace/page.tsx](frontend/src/app/workspace/page.tsx)): Multiline application logs pasted into chat are detected before inference and routed through explicit user confirmation into a clean custom investigation (never silently mixed with synthetic scenarios).
+- **Deterministic Claim & Risk Validation** ([evidence_validator.py](backend/app/services/evidence_validator.py)): Validates all state-mutating tool calls (`update_investigation`, `add_hypothesis`, `revise_hypothesis`, `propose_remediation`) so phantom `[ev-XXX]` citations, unsupported numeric percentages, and runtime-snapshot-to-config conflations (e.g., inferring `maximumPoolSize=1` from `total=1` when config is unknown) are rejected, and configuration changes cannot be marked `LOW` risk without capacity prerequisites.
+- **Structured Reasoning Models** ([incident.py](backend/app/schemas/incident.py)): Tracks `ObservedFact`, `HypothesisRecord`, `RemediationProposal`, `uncertainty_notes`, and `missing_evidence` inside `InvestigationState` across chat, canvas, and postmortem export.
 
 ### Codebase map
 
@@ -355,20 +367,16 @@ Click **New Investigation** in the workspace (or open `/workspace?new=1`) to cre
 cd backend
 .\.venv\Scripts\pytest -v
 ```
-Covers log parsing, secret redaction, anonymous session isolation, body/upload size limits, rate/quota guards, Pydantic AI tools (`TestModel`), human-gated remediation workflow, database persistence, and AG-UI event validation (`26 passed`).
+Covers log parsing, secret redaction, anonymous session isolation, body/upload size limits, rate/quota guards, Pydantic AI tools (`TestModel`), deterministic evidence/claim validation, hypothesis revision/retraction, human-gated remediation workflow, database persistence, and AG-UI event validation (`31 passed`).
 
 ### Frontend Checks & Playwright E2E
 ```bash
 cd frontend
-npx tsc --noEmit
-npm run lint
+npx tsc --noEmit --incremental false
 npm run build
-npx playwright test tests/workspace.spec.ts tests/stage31-motion.spec.ts tests/security-and-polish.spec.ts --workers=1
+npx playwright test --workers=1
 ```
-To include the live Gemini + CopilotKit E2E test (requires `GEMINI_API_KEY` and running backend/frontend servers):
-```bash
-npx playwright test tests/live-ai.spec.ts
-```
+Full Playwright suite (`27 passed` across 7 specs, including `p0-grounding-integrity.spec.ts`, `custom-live-e2e.spec.ts`, `live-ai.spec.ts`, `workspace-scroll-markdown.spec.ts`, `security-and-polish.spec.ts`, `stage31-motion.spec.ts`, and `workspace.spec.ts`). Note: running multiple live Gemini specs back-to-back may hit upstream free-tier RPM limits without a short cooldown.
 
 ---
 
@@ -389,6 +397,7 @@ TraceAnvaya is pre-configured for **Vercel** (frontend), **Render** (backend via
 - **Free-Tier AI Rate Limits**: Live Gemini inference depends on the configured API tier and may return transient `429` (`Quota / Rate Limit Exceeded`) or `503` responses under burst traffic.
 - **Anonymous Session Isolation & Persistence Boundary**: Each visitor initializes an isolated session (`POST /api/sessions/init`) backed by an HMAC-SHA256 signed token (`traceanvaya_sid` `HttpOnly` cookie + `X-TraceAnvaya-Session` header). Production startup (`ENVIRONMENT=production`) requires `SESSION_SECRET` (>= 32 chars). PostgreSQL (Neon + Alembic `2b17c4fcd53d_initial_schema.py`) stores the relational schema, while active workspace sessions, `EvidenceStore`, AG-UI `StateDeps` snapshots, and rate/quota counters are stored in-memory (`24h` TTL) and reset on backend restarts or `SESSION_SECRET` rotation (the frontend recovers automatically by initializing a fresh session).
 - **Single-Process Rate & Quota Guards**: `/api/agent` enforces per-IP RPM (`30`), per-session hourly (`40`) and concurrency (`2`) limits, a global hourly safeguard (`500`), and a `128 KB` streaming body limit; `/api/evidence/raw` enforces `2 MB` and `/api/evidence/upload` enforces `10 MB`. Multi-worker deployments should place shared rate limiting in Redis or an API gateway.
+- **Deterministic Validation vs. Streamed Prose**: Deterministic checks in `evidence_validator.py` govern all tool-based investigation state mutations (`update_investigation`, `add_hypothesis`, `revise_hypothesis`, `propose_remediation`). Streamed `TEXT_MESSAGE_CONTENT` prose from the LLM is guided by `SYSTEM_PROMPT` and is not post-filtered, so LLM hallucinations cannot be 100% eliminated.
 
 ---
 
