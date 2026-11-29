@@ -9,7 +9,7 @@ test.describe("P0 Evidence Grounding & Demo Mode Integrity", () => {
     await page.route("**/api/scenarios/**", (route) => route.abort());
 
     await page.goto("/workspace", { waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[aria-label="Message input"]');
+    await page.waitForSelector('textarea[aria-label="Paste application logs"]');
     await expect(page.locator("text=Backend Offline").first()).toBeVisible({ timeout: 10000 });
 
     const springBootLogs = [
@@ -17,11 +17,9 @@ test.describe("P0 Evidence Grounding & Demo Mode Integrity", () => {
       "2026-11-29 10:15:43.012 ERROR 12345 --- [nio-8080-exec-4] c.campusos.booking.BookingService : Failed to acquire DB connection for pool campusos-db; please propose a fix plan",
     ].join("\n");
 
-    await page.fill('textarea[aria-label="Message input"]', springBootLogs);
-    await page.click('button[aria-label="Send message"]');
+    await page.fill('textarea[aria-label="Paste application logs"]', springBootLogs);
+    await page.click('button:has-text("Investigate")');
 
-    await expect(page.locator("text=Pasted Application Logs Detected")).toBeVisible();
-    await expect(page.locator("button:has-text('Ingest into New Custom Investigation')")).toBeVisible();
     await expect(page.locator("text=order-billing-service")).toHaveCount(0);
     await expect(page.locator("text=[ev-104]")).toHaveCount(0);
   });

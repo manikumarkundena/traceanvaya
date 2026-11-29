@@ -15,6 +15,7 @@ import { EvidenceExplorer } from "@/components/workspace/EvidenceExplorer";
 import { IncidentReplay } from "@/components/workspace/IncidentReplay";
 import { PostmortemModal } from "@/components/workspace/PostmortemModal";
 import { CustomInvestigationModal, PendingLogSource } from "@/components/workspace/CustomInvestigationModal";
+import { NeutralOnboarding } from "@/components/workspace/NeutralOnboarding";
 import { ProviderSettingsModal } from "@/components/workspace/ProviderSettingsModal";
 import {
   SCENARIO_PRESETS,
@@ -1346,6 +1347,49 @@ function WorkspaceContent() {
       ? "live"
       : "demo";
 
+  const isNeutralWorkspace = currentScenario === "none" && evidenceList.length === 0;
+
+  const handleNeutralInvestigateLogs = async (rawText: string) => {
+    await handleCreateCustomInvestigation({
+      projectName: "",
+      incidentTitle: "Custom Log Investigation",
+      incidentDescription: "",
+      affectedService: "unknown",
+      severity: "UNKNOWN",
+      sources: [
+        {
+          id: `src-paste-${Date.now()}`,
+          label: "pasted-logs",
+          filename: "pasted-logs.log",
+          rawContent: rawText,
+        },
+      ],
+    });
+  };
+
+  const handleNeutralUploadFile = async (file: File) => {
+    const rawText = await file.text();
+    if (!rawText.trim()) {
+      showToast("Selected log file is empty");
+      return;
+    }
+    await handleCreateCustomInvestigation({
+      projectName: "",
+      incidentTitle: `Investigation: ${file.name}`,
+      incidentDescription: "",
+      affectedService: "unknown",
+      severity: "UNKNOWN",
+      sources: [
+        {
+          id: `src-file-${Date.now()}`,
+          label: "uploaded-log",
+          filename: file.name,
+          rawContent: rawText,
+        },
+      ],
+    });
+  };
+
   return (
     <div className="flex flex-col h-dvh w-full bg-[#060908] text-foreground overflow-hidden font-sans">
       {/* Workspace Header */}
@@ -1353,6 +1397,7 @@ function WorkspaceContent() {
         canvasState={canvasState}
         stateSyncSuccess={stateSyncSuccess}
         currentScenario={currentScenario}
+        isNeutral={isNeutralWorkspace}
         connectionStatus={connectionStatus}
         providerCatalog={providerCatalog}
         onScenarioChange={setCurrentScenario}
@@ -1362,7 +1407,16 @@ function WorkspaceContent() {
         onOpenPostmortem={handleOpenPostmortem}
       />
 
-      {/* Mobile View Switcher (< lg) */}
+      {isNeutralWorkspace ? (
+        <NeutralOnboarding
+          onInvestigateLogs={handleNeutralInvestigateLogs}
+          onUploadFile={handleNeutralUploadFile}
+          onSelectScenario={setCurrentScenario}
+          onOpenCustomModal={() => setShowCustomModal(true)}
+        />
+      ) : (
+        <>
+          {/* Mobile View Switcher (< lg) */}
       <div className="lg:hidden flex items-center border-b border-white/[0.08] bg-[#0B110E] px-3 py-1.5 gap-1 flex-shrink-0">
         {(
           [
@@ -1508,6 +1562,8 @@ function WorkspaceContent() {
           )}
         </section>
       </div>
+        </>
+      )}
 
       {/* Postmortem Studio Modal */}
       <PostmortemModal

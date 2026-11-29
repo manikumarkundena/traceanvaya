@@ -8,6 +8,7 @@ interface WorkspaceHeaderProps {
   canvasState: InvestigationState;
   stateSyncSuccess: boolean;
   currentScenario: string;
+  isNeutral?: boolean;
   connectionStatus?: WorkspaceConnectionStatus;
   providerCatalog?: ProviderCatalog | null;
   onScenarioChange: (scenario: string) => void;
@@ -59,6 +60,7 @@ export function WorkspaceHeader({
   canvasState,
   stateSyncSuccess,
   currentScenario,
+  isNeutral = false,
   connectionStatus = "demo",
   providerCatalog,
   onScenarioChange,
@@ -80,33 +82,36 @@ export function WorkspaceHeader({
         >
           <Logo size={24} />
         </Link>
-        <div className="h-4 w-px bg-white/[0.1] hidden sm:block flex-shrink-0" />
-
-        {/* Incident title, severity & status */}
-        <div className="hidden sm:flex items-center gap-2 min-w-0">
-          <span className="font-semibold text-xs sm:text-sm truncate max-w-[140px] sm:max-w-xs text-foreground font-sans">
-            {canvasState.incident_title}
-          </span>
-          <span
-            className={`text-[10px] font-mono px-2 py-0.5 rounded font-semibold uppercase tracking-wider flex-shrink-0 ${
-              canvasState.severity === "CRITICAL"
-                ? "bg-critical/15 text-critical border border-critical/30"
-                : canvasState.severity === "HIGH"
-                ? "bg-warning/15 text-warning border border-warning/30"
-                : canvasState.severity === "UNKNOWN"
-                ? "bg-white/[0.05] text-slate-300 border border-white/[0.12]"
-                : "bg-info/15 text-info border border-info/30"
-            }`}
-          >
-            {canvasState.severity}
-          </span>
-          <span className="hidden md:inline-flex text-[11px] font-sans font-medium px-2 py-0.5 rounded bg-white/[0.04] text-accent border border-white/[0.08] flex-shrink-0">
-            {formatStatusLabel(canvasState.status)}
-          </span>
-          <span className="hidden 2xl:inline-flex text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.03] text-slate-300 border border-white/[0.08] flex-shrink-0">
-            {isSynthetic ? "Synthetic Demo" : isCustom ? "Custom Logs" : "Neutral"}
-          </span>
-        </div>
+        {!isNeutral && (
+          <>
+            <div className="h-4 w-px bg-white/[0.1] hidden sm:block flex-shrink-0" />
+            {/* Incident title, severity & status */}
+            <div className="hidden sm:flex items-center gap-2 min-w-0">
+              <span className="font-semibold text-xs sm:text-sm truncate max-w-[140px] sm:max-w-xs text-foreground font-sans">
+                {canvasState.incident_title}
+              </span>
+              <span
+                className={`text-[10px] font-mono px-2 py-0.5 rounded font-semibold uppercase tracking-wider flex-shrink-0 ${
+                  canvasState.severity === "CRITICAL"
+                    ? "bg-critical/15 text-critical border border-critical/30"
+                    : canvasState.severity === "HIGH"
+                    ? "bg-warning/15 text-warning border border-warning/30"
+                    : canvasState.severity === "UNKNOWN"
+                    ? "bg-white/[0.05] text-slate-300 border border-white/[0.12]"
+                    : "bg-info/15 text-info border border-info/30"
+                }`}
+              >
+                {canvasState.severity}
+              </span>
+              <span className="hidden md:inline-flex text-[11px] font-sans font-medium px-2 py-0.5 rounded bg-white/[0.04] text-accent border border-white/[0.08] flex-shrink-0">
+                {formatStatusLabel(canvasState.status)}
+              </span>
+              <span className="hidden 2xl:inline-flex text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.03] text-slate-300 border border-white/[0.08] flex-shrink-0">
+                {isSynthetic ? "Synthetic Demo" : isCustom ? "Custom Logs" : "Neutral"}
+              </span>
+            </div>
+          </>
+        )}
       </div>
 
       {/* Right workspace actions */}
@@ -153,25 +158,29 @@ export function WorkspaceHeader({
           <option value="custom">Custom Investigation</option>
         </select>
 
-        <button
-          type="button"
-          onClick={onResetInvestigation}
-          title="Reset investigation"
-          aria-label="Reset investigation"
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#111915] border border-white/[0.1] hover:border-white/[0.2] text-muted hover:text-foreground transition-all duration-150 active:scale-[0.98] font-sans focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span className="hidden md:inline">Reset</span>
-        </button>
+        {!isNeutral && (
+          <>
+            <button
+              type="button"
+              onClick={onResetInvestigation}
+              title="Reset investigation"
+              aria-label="Reset investigation"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#111915] border border-white/[0.1] hover:border-white/[0.2] text-muted hover:text-foreground transition-all duration-150 active:scale-[0.98] font-sans focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Reset</span>
+            </button>
 
-        <button
-          type="button"
-          onClick={onOpenPostmortem}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#121C17] border border-white/[0.1] hover:border-accent/40 hover:bg-[#16231D] text-foreground transition-all duration-150 active:scale-[0.98] font-sans focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <FileText className="w-3.5 h-3.5 text-accent" />
-          <span className="hidden sm:inline">Postmortem Studio</span>
-        </button>
+            <button
+              type="button"
+              onClick={onOpenPostmortem}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#121C17] border border-white/[0.1] hover:border-accent/40 hover:bg-[#16231D] text-foreground transition-all duration-150 active:scale-[0.98] font-sans focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <FileText className="w-3.5 h-3.5 text-accent" />
+              <span className="hidden sm:inline">Postmortem Studio</span>
+            </button>
+          </>
+        )}
       </div>
     </header>
   );

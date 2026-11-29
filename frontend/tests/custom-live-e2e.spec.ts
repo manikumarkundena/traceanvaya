@@ -33,8 +33,9 @@ test.describe("Custom Multi-Service Investigation End-to-End (Live Gemini + Copi
     // 1. Open custom investigation entry
     await page.goto("/workspace?new=1");
     await expect(page.locator("text=Live AI").first()).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('h2:has-text("Investigate your own incident")')).toBeVisible();
+    await expect(page.locator('h2:has-text("Investigate your own logs")')).toBeVisible();
 
+    await page.click('button:has-text("Advanced Details")');
     await page.fill("#custom-project-input", "NovaPay Checkout");
     await page.fill("#custom-title-input", "NovaPay Checkout 504 Cascade");
     await page.fill("#custom-service-input", "checkout-api");
@@ -49,21 +50,20 @@ test.describe("Custom Multi-Service Investigation End-to-End (Live Gemini + Copi
     await logTextarea.fill(
       "2026-11-27T11:15:05Z ERROR [web-checkout] trace_id=req-99142 POST /api/pay returned 504 Gateway Timeout (5012ms)"
     );
-    await page.click('button:has-text("Add pasted source")');
+    await page.click('button:has-text("Add another source")');
 
     // Add Source 2: Backend
     await sourceSelect.selectOption("Backend");
     await logTextarea.fill(
       "2026-11-27T11:15:03Z ERROR [checkout-api] trace_id=req-99142 DB statement timeout waiting for orders_lock after 5000ms"
     );
-    await page.click('button:has-text("Add pasted source")');
+    await page.click('button:has-text("Add another source")');
 
-    // Add Source 3: Database (includes credential to verify sanitized preview)
+    // Source 3: Database (kept in textarea for direct submit)
     await sourceSelect.selectOption("Database");
     await logTextarea.fill(
       "2026-11-27T11:15:01Z CRITICAL [orders-postgres] trace_id=req-99142 Deadlock on orders_table using postgresql://novapay:supersecret99@db.internal:5432/orders"
     );
-    await page.click('button:has-text("Add pasted source")');
 
     // Inspect sanitized preview before submitting
     await page.click('button:has-text("Preview sanitized logs")');

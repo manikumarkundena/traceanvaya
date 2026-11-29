@@ -83,14 +83,16 @@ test.describe("TraceAnvaya Platform Verification", () => {
 
     await page.goto("/workspace");
 
-    // Verify neutral initial workspace (no active incident, UNKNOWN severity, 0 evidence)
-    await expect(page.locator("text=No Active Investigation").first()).toBeVisible();
-    await expect(page.locator("button:visible:has-text('Evidence (0)')").first()).toBeVisible();
-    await expect(page.locator("button:has-text('Investigate Your Own Logs')")).toBeVisible();
-    await expect(page.locator("button:has-text('Explore Demo Incidents')")).toBeVisible();
+    // Verify centered neutral onboarding (no active incident, hidden empty canvas)
+    await expect(page.locator("h1:has-text('What went wrong?')")).toBeVisible();
+    await expect(page.locator('textarea[aria-label="Paste application logs"]')).toBeVisible();
+    await expect(page.locator("button:has-text('DB Pool Exhaustion')")).toBeVisible();
+    await expect(page.locator("button:has-text('Gateway Timeout')")).toBeVisible();
+    await expect(page.locator("button:has-text('Auth Rate Storm')")).toBeVisible();
+    await expect(page.locator("button:visible:has-text('Overview')")).toHaveCount(0);
 
-    // Launch demo incident via onboarding action
-    await page.click("button:has-text('Explore Demo Incidents')");
+    // Launch demo incident via scenario card -> transitions to split-panel workspace
+    await page.click("button:has-text('DB Pool Exhaustion')");
     await expect(page.locator("text=Database Connection Pool Exhaustion").first()).toBeVisible({ timeout: 10000 });
 
     // Verify no 422 error banner
