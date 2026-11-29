@@ -10,7 +10,13 @@ interface ChatPanelProps {
   inputMessage: string;
   isGenerating: boolean;
   aiMode: "live" | "demo";
+  backendStatus?: "checking" | "online" | "offline";
+  hasBackendUrl?: boolean;
   hasEvidence: boolean;
+  currentScenario?: string;
+  pendingPastedLogs?: { rawContent: string; lineCount: number } | null;
+  onIngestPastedLogs?: (mode: "new" | "append") => void;
+  onDismissPastedLogs?: () => void;
   onInputChange: (value: string) => void;
   onSendMessage: (text?: string) => void;
   onCancelGeneration?: () => void;
@@ -32,7 +38,13 @@ export function ChatPanel({
   inputMessage,
   isGenerating,
   aiMode,
+  backendStatus = "online",
+  hasBackendUrl = true,
   hasEvidence,
+  currentScenario = "scenario-1",
+  pendingPastedLogs = null,
+  onIngestPastedLogs,
+  onDismissPastedLogs,
   onInputChange,
   onSendMessage,
   onCancelGeneration,
@@ -109,15 +121,29 @@ export function ChatPanel({
             className={`text-[11px] px-2 py-0.5 rounded-full border font-sans font-medium ${
               aiMode === "live"
                 ? "bg-success/10 text-success border-success/25"
+                : backendStatus === "checking"
+                ? "bg-accent/10 text-accent border-accent/25"
+                : backendStatus === "offline" && hasBackendUrl
+                ? "bg-warning/10 text-warning border-warning/25"
                 : "bg-white/[0.04] text-slate-300 border-white/[0.1]"
             }`}
             title={
               aiMode === "live"
                 ? "Connected to live LLM provider"
+                : backendStatus === "checking"
+                ? "Checking backend health and AI provider status"
+                : backendStatus === "offline" && hasBackendUrl
+                ? "Backend unreachable or waking up"
                 : "Running in deterministic demo mode (no external LLM key configured)"
             }
           >
-            {aiMode === "live" ? "Live AI" : "Demo Mode"}
+            {aiMode === "live"
+              ? "Live AI"
+              : backendStatus === "checking"
+              ? "Connecting..."
+              : backendStatus === "offline" && hasBackendUrl
+              ? "Backend Offline"
+              : "Demo Mode"}
           </span>
         </div>
         <span className="text-xs text-muted font-sans">{msgCountLabel}</span>
@@ -187,6 +213,51 @@ export function ChatPanel({
             <ArrowDown className="w-3.5 h-3.5" />
             <span>Jump to latest</span>
           </button>
+        </div>
+      )}
+
+      {/* Pasted Multiline Log Ingestion Confirmation Banner */}
+      {pendingPastedLogs && onIngestPastedLogs && (
+        <div className="px-4 py-3 border-t border-accent/30 bg-[#0D1814] flex flex-col gap-2">
+          <div className="flex items-start justify-between gap-2">
+            <div className="text-xs text-slate-200 font-sans leading-relaxed">
+              <span className="font-semibold text-accent">
+                Detected {pendingPastedLogs.lineCount} pasted log lines.
+              </span>{" "}
+              {currentScenario !== "custom" && hasEvidence
+                ? "The current workspace contains synthetic scenario telemetry. Ingest your logs into a clean custom investigation so datasets never mix, or explicitly confirm mixing."
+                : "Ingest these logs as parsed, sanitized evidence before running analysis."}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onIngestPastedLogs("new")}
+              className="px-3 py-1.5 rounded-lg bg-accent text-[#060908] text-xs font-semibold hover:bg-accent/90 transition-colors font-sans"
+            >
+              Ingest into New Custom Investigation
+            </button>
+            {hasEvidence && (
+              <button
+                type="button"
+                onClick={() => onIngestPastedLogs("append")}
+                className="px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.14] text-xs font-medium text-slate-200 transition-colors font-sans"
+              >
+                {currentScenario === "custom"
+                  ? "Add to Current Custom Investigation"
+                  : "Mix into Current Synthetic Scenario"}
+              </button>
+            )}
+            {onDismissPastedLogs && (
+              <button
+                type="button"
+                onClick={onDismissPastedLogs}
+                className="px-2.5 py-1.5 rounded-lg text-xs text-muted hover:text-foreground transition-colors font-sans"
+              >
+                Dismiss
+              </button>
+            )}
+          </div>
         </div>
       )}
 

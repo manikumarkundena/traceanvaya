@@ -34,7 +34,7 @@ export interface ChatMessage {
   role: "user" | "assistant" | "system";
   content: string;
   timestamp: string;
-  tools?: Array<{ name: string; args?: any; result?: string }>;
+  tools?: Array<{ name: string; args?: any; result?: string; isSimulated?: boolean }>;
 }
 
 export interface ProviderInfo {

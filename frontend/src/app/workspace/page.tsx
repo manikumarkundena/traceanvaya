@@ -14,6 +14,7 @@ import {
   SCENARIO_PRESETS,
   createInitialCanvasState,
 } from "@/components/workspace/scenarioData";
+import { looksLikePastedLogs } from "@/lib/logDetection";
 
 const BACKEND_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ||
@@ -34,10 +35,17 @@ function WorkspaceContent() {
       : ""
   );
   const [backendOnline, setBackendOnline] = useState<boolean>(false);
+  const [backendStatus, setBackendStatus] = useState<"checking" | "online" | "offline">(
+    BACKEND_URL ? "checking" : "offline"
+  );
   const [backendSynced, setBackendSynced] = useState<boolean>(false);
   const [aiMode, setAiMode] = useState<"live" | "demo">("demo");
   const initPromiseRef = useRef<Promise<{ sid: string; token: string }> | null>(null);
   const [providerCatalog, setProviderCatalog] = useState<ProviderCatalog | null>(null);
+  const [pendingPastedLogs, setPendingPastedLogs] = useState<{
+    rawContent: string;
+    lineCount: number;
+  } | null>(null);
   const [showCustomModal, setShowCustomModal] = useState<boolean>(false);
   const [showProviderModal, setShowProviderModal] = useState<boolean>(false);
   const [sourceFilter, setSourceFilter] = useState<string>("ALL");
@@ -122,21 +130,31 @@ function WorkspaceContent() {
     }
   }, []);
 
-  // Check backend health & AI provider availability
-  useEffect(() => {
-    if (!BACKEND_URL) return;
-    const checkHealth = async () => {
+  // Check backend health & AI provider availability (cold-start tolerant)
+  const refreshBackendHealth = async (
+    timeoutMs = 25000
+  ): Promise<{ online: boolean; mode: "live" | "demo" }> => {
+    if (!BACKEND_URL) {
+      setBackendOnline(false);
+      setBackendStatus("offline");
+      setAiMode("demo");
+      return { online: false, mode: "demo" };
+    }
+
+    for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const controller = new AbortController();
-        const tid = setTimeout(() => controller.abort(), 8000);
+        const tid = setTimeout(() => controller.abort(), timeoutMs);
         const res = await fetch(`${BACKEND_URL}/api/health`, {
           signal: controller.signal,
         });
         clearTimeout(tid);
         if (res.ok) {
           const data = await res.json();
+          const mode: "live" | "demo" = data.ai_configured ? "live" : "demo";
           setBackendOnline(true);
-          setAiMode(data.ai_configured ? "live" : "demo");
+          setBackendStatus("online");
+          setAiMode(mode);
           const provRes = await fetch(`${BACKEND_URL}/api/providers`, {
             credentials: "include",
             headers: authHeaders(sessionTokenRef.current),
@@ -144,13 +162,23 @@ function WorkspaceContent() {
           if (provRes && provRes.ok) {
             setProviderCatalog(await provRes.json());
           }
+          return { online: true, mode };
         }
       } catch {
-        setBackendOnline(false);
-        setAiMode("demo");
+        // Retry once on cold-start abort/transient network failure
       }
-    };
-    checkHealth();
+    }
+
+    setBackendOnline(false);
+    setBackendStatus("offline");
+    setAiMode("demo");
+    return { online: false, mode: "demo" };
+  };
+
+  useEffect(() => {
+    if (!BACKEND_URL) return;
+    refreshBackendHealth(25000);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Investigation State (starts clean with metadata; populates progressively)
@@ -283,6 +311,10 @@ function WorkspaceContent() {
 
       if (loadRes && loadRes.ok) {
         setBackendOnline(true);
+        setBackendStatus("online");
+        if (aiMode !== "live" || !providerCatalog) {
+          void refreshBackendHealth(12000);
+        }
         const evRes = await fetch(
           `${BACKEND_URL}/api/evidence?session_id=${sid}&limit=100`,
           {
@@ -367,9 +399,10 @@ function WorkspaceContent() {
     }
   };
 
-  // Load explicit example completed investigation for quick review
+  // Load explicit example completed investigation for quick review (synthetic scenarios only)
   const handleLoadExampleInvestigation = () => {
-    const preset = SCENARIO_PRESETS[currentScenario] || SCENARIO_PRESETS["scenario-1"];
+    const preset = SCENARIO_PRESETS[currentScenario];
+    if (!preset) return;
     handleUpdateCanvasState({
       status: "HYPOTHESIS_FORMED",
       findings: preset.exampleCompleted.findings,
@@ -510,11 +543,151 @@ function WorkspaceContent() {
     setIsGenerating(false);
   };
 
-  // Send message: Live AG-UI SSE stream when backend & key are configured,
-  // or deterministic scenario-grounded demo mode otherwise.
+  // Ingest pasted multiline logs into a clean custom investigation or existing session
+  const handleIngestPastedLogs = async (mode: "new" | "append") => {
+    if (!pendingPastedLogs) return;
+    const rawContent = pendingPastedLogs.rawContent;
+    const lineCount = pendingPastedLogs.lineCount;
+    setPendingPastedLogs(null);
+
+    let isOnline = backendOnline;
+    if (!isOnline && BACKEND_URL) {
+      const health = await refreshBackendHealth(15000);
+      isOnline = health.online;
+    }
+
+    if (!isOnline) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `msg-sys-${Date.now()}`,
+          role: "system",
+          content:
+            "**Backend Offline**: Could not parse and register your pasted logs because the backend is currently unreachable. Wait a moment for cold start and try again.",
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
+      ]);
+      return;
+    }
+
+    if (mode === "new") {
+      try {
+        await handleCreateCustomInvestigation({
+          projectName: "Pasted Logs",
+          incidentTitle: "Custom Log Investigation",
+          incidentDescription: `Created from ${lineCount} pasted log lines.`,
+          affectedService: "custom-service",
+          severity: "UNKNOWN",
+          sources: [
+            {
+              id: `src-pasted-${Date.now()}`,
+              label: "pasted-logs",
+              filename: "pasted-logs.log",
+              rawContent,
+            },
+          ],
+        });
+      } catch (err: any) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `msg-err-${Date.now()}`,
+            role: "system",
+            content: `**Log Ingestion Failed**: ${err?.message || "Unable to ingest pasted logs."}`,
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          },
+        ]);
+      }
+      return;
+    }
+
+    // Append into current investigation after explicit user confirmation
+    try {
+      const { sid, token } = await ensureSession();
+      const ingestRes = await fetch(`${BACKEND_URL}/api/evidence/raw`, {
+        method: "POST",
+        credentials: "include",
+        headers: authHeaders(token, { "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          session_id: sid,
+          raw_content: rawContent,
+          filename: "pasted-logs.log",
+          source_label: "pasted-logs",
+        }),
+      });
+      if (!ingestRes.ok) {
+        const err = await ingestRes.json().catch(() => ({}));
+        throw new Error(err.detail || "Failed to ingest pasted logs.");
+      }
+      const evRes = await fetch(`${BACKEND_URL}/api/evidence?session_id=${sid}&limit=200`, {
+        credentials: "include",
+        headers: authHeaders(token),
+      });
+      const updatedItems: EvidenceItem[] = evRes.ok ? await evRes.json() : [];
+      setEvidenceList(updatedItems);
+      setSelectedEvidence(updatedItems[0] || null);
+      setBackendSynced(true);
+      setCanvasState((prev) => ({
+        ...prev,
+        source_labels: Array.from(
+          new Set(updatedItems.map((e) => e.source_label || e.service).filter(Boolean))
+        ),
+      }));
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `msg-ingested-${Date.now()}`,
+          role: "assistant",
+          content: `Ingested and sanitized **${lineCount}** pasted log line(s) as \`pasted-logs\` (**${updatedItems.length}** total evidence records in session). Ask me to analyze the ingested logs when ready.`,
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
+      ]);
+      showToast("Pasted logs ingested");
+    } catch (err: any) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `msg-err-${Date.now()}`,
+          role: "system",
+          content: `**Log Ingestion Failed**: ${err?.message || "Unable to ingest pasted logs."}`,
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
+      ]);
+    }
+  };
+
+  // Send message: Detect pasted logs first, then route to Live AG-UI SSE stream
+  // or truthful Demo Mode (synthetic scenarios only).
   const handleSendMessage = async (textToSend?: string) => {
     const text = (textToSend ?? inputMessage).trim();
     if (!text || isGenerating) return;
+
+    if (looksLikePastedLogs(text)) {
+      const lineCount = text
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean).length;
+      if (!textToSend) setInputMessage("");
+      setPendingPastedLogs({ rawContent: text, lineCount });
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `msg-${Date.now()}`,
+          role: "user",
+          content: text,
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
+        {
+          id: `msg-detect-${Date.now() + 1}`,
+          role: "system",
+          content:
+            `**Pasted Application Logs Detected (${lineCount} lines)**: Raw chat messages are not automatically parsed as evidence.\n\n` +
+            `Use the confirmation bar below to **Ingest into New Custom Investigation** (recommended so synthetic scenario data never mixes with your logs) or explicitly confirm adding them to the current investigation.`,
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
+      ]);
+      return;
+    }
 
     const userMsg: ChatMessage = {
       id: `msg-${Date.now()}`,
@@ -541,8 +714,32 @@ function WorkspaceContent() {
       return `**Live AI Provider Error**: ${rawMessage || "Unable to complete live agent inference."}`;
     };
 
+    let effectiveOnline = backendOnline;
+    let effectiveMode = aiMode;
+    if (BACKEND_URL && (!effectiveOnline || backendStatus === "checking")) {
+      const health = await refreshBackendHealth(15000);
+      effectiveOnline = health.online;
+      effectiveMode = health.mode;
+    }
+
+    // Never silently fall back to synthetic scenario responses when backend is configured but offline/waking
+    if (BACKEND_URL && !effectiveOnline) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `msg-offline-${Date.now()}`,
+          role: "system",
+          content:
+            "**Backend Offline / Cold-Starting**: Live AI analysis cannot run because the backend is currently unreachable. Wait a moment for the server to wake up and retry.",
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
+      ]);
+      setIsGenerating(false);
+      return;
+    }
+
     // Live AI Mode: route through CopilotKit Runtime (/api/copilotkit -> HttpAgent -> FastAPI /agent)
-    if (backendOnline && aiMode === "live") {
+    if (effectiveOnline && effectiveMode === "live") {
       try {
         const { sid, token } = await ensureSession();
         const res = await fetch("/api/copilotkit", {
@@ -714,14 +911,37 @@ function WorkspaceContent() {
       }
     }
 
-    // Deterministic Demo Mode (scenario-grounded progressive analysis)
+    // Deterministic Demo Mode (restricted strictly to explicitly selected synthetic scenarios)
     setTimeout(() => {
       if (controller.signal.aborted) return;
 
-      const preset = SCENARIO_PRESETS[currentScenario] || SCENARIO_PRESETS["scenario-1"];
+      const preset = SCENARIO_PRESETS[currentScenario];
+      if (!preset) {
+        const anomalyCount = evidenceList.filter((e) => e.is_anomaly).length;
+        const sources = Array.from(
+          new Set(evidenceList.map((e) => e.source_label || e.service).filter(Boolean))
+        );
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `msg-${Date.now()}`,
+            role: "system",
+            content:
+              `**Custom Investigation in Demo Mode (Live AI Unavailable)**\n\n` +
+              `No live LLM provider is active right now, so automated root-cause inference cannot run on your custom logs. ` +
+              (evidenceList.length > 0
+                ? `Your session currently holds **${evidenceList.length}** ingested evidence record(s) (**${anomalyCount}** flagged anomalies) across \`${sources.join(", ") || "unknown"}\` — inspect them in the **Evidence** and **Timeline** tabs, or configure a live AI provider (\`GEMINI_API_KEY\` / \`OPENAI_API_KEY\`) to run live analysis.`
+                : `Your custom investigation currently has **0** ingested evidence records. Upload or paste logs and configure a live AI provider to run analysis.`),
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          },
+        ]);
+        setIsGenerating(false);
+        return;
+      }
+
       const lower = text.toLowerCase();
       let responseContent = "";
-      const demoTools: Array<{ name: string; result: string }> = [];
+      const demoTools: Array<{ name: string; result: string; isSimulated?: boolean }> = [];
 
       if (lower.includes("remediation") || lower.includes("fix") || lower.includes("plan")) {
         responseContent =
@@ -731,7 +951,7 @@ function WorkspaceContent() {
           `- **Safety Boundary**: Simulated environment — approving records your decision without executing shell commands.\n\n` +
           `Use **Approve Plan** or **Reject Plan** in the Overview panel to record your decision.`;
 
-        demoTools.push({ name: "propose_remediation", result: "queued for review" });
+        demoTools.push({ name: "propose_remediation", result: "queued for review", isSimulated: true });
 
         handleUpdateCanvasState({
           active_remediation_approval: "PENDING",
@@ -757,8 +977,12 @@ function WorkspaceContent() {
           `I have updated the **Overview** panel with these findings and supporting evidence references.`;
 
         demoTools.push(
-          { name: "search_logs", result: `matched ${preset.exampleCompleted.selected_evidence_ids.length} anomalies` },
-          { name: "update_investigation", result: "updated overview" }
+          {
+            name: "search_logs",
+            result: `matched ${preset.exampleCompleted.selected_evidence_ids.length} anomalies`,
+            isSimulated: true,
+          },
+          { name: "update_investigation", result: "updated overview", isSimulated: true }
         );
 
         handleUpdateCanvasState({
@@ -783,7 +1007,11 @@ function WorkspaceContent() {
             .join("\n") +
           `\n\nClick any evidence badge above to inspect the raw log payload in the **Evidence** tab.`;
 
-        demoTools.push({ name: "summarize_log_patterns", result: `${preset.evidence.length} events` });
+        demoTools.push({
+          name: "summarize_log_patterns",
+          result: `${preset.evidence.length} events`,
+          isSimulated: true,
+        });
 
         handleUpdateCanvasState({
           selected_evidence_ids: Array.from(
@@ -1119,7 +1347,13 @@ function WorkspaceContent() {
             inputMessage={inputMessage}
             isGenerating={isGenerating}
             aiMode={aiMode}
+            backendStatus={backendStatus}
+            hasBackendUrl={Boolean(BACKEND_URL)}
             hasEvidence={evidenceList.length > 0}
+            currentScenario={currentScenario}
+            pendingPastedLogs={pendingPastedLogs}
+            onIngestPastedLogs={handleIngestPastedLogs}
+            onDismissPastedLogs={() => setPendingPastedLogs(null)}
             onInputChange={setInputMessage}
             onSendMessage={handleSendMessage}
             onCancelGeneration={handleCancelGeneration}
@@ -1180,6 +1414,7 @@ function WorkspaceContent() {
               canvasState={canvasState}
               backendOnline={backendOnline}
               backendSynced={backendSynced}
+              isSyntheticScenario={currentScenario in SCENARIO_PRESETS}
               onUpdateCanvasState={handleUpdateCanvasState}
               onRemediationDecision={handleRemediationDecision}
               onCitationClick={handleCitationClick}

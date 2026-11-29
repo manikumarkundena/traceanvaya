@@ -253,3 +253,65 @@ async def test_all_three_bundled_scenarios_load_and_query():
             assert data["total_evidence"] == 14
             ev = (await client.get(f"/api/evidence?session_id={sid}&limit=100", headers=headers)).json()
             assert len(ev) == 14
+
+
+@pytest.mark.asyncio
+async def test_healthy_spring_boot_and_hikaricp_grounding():
+    from pydantic_ai.ui import StateDeps
+    from app.agents.incident_agent import add_hypothesis
+    from app.schemas.incident import InvestigationState
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        sess = (await client.post("/api/sessions/init")).json()
+        sid = sess["session_id"]
+        headers = {"X-TraceAnvaya-Session": sess["token"]}
+
+        await client.post(
+            "/api/investigations/custom",
+            headers=headers,
+            json={
+                "project_name": "CampusOS",
+                "incident_title": "Healthy Startup Check",
+                "affected_service": "campusos-api",
+                "severity": "UNKNOWN",
+            },
+        )
+        healthy_res = await client.post(
+            "/api/evidence/raw",
+            headers=headers,
+            json={
+                "session_id": sid,
+                "source_label": "campusos-api",
+                "raw_content": (
+                    "2026-11-29 10:15:01.234  INFO 12345 --- [main] o.s.b.w.embedded.tomcat.TomcatWebServer : Tomcat started on port 8080\n"
+                    "2026-11-29 10:15:02.011  INFO 12345 --- [main] c.campusos.Application : Started Application in 2.41 seconds"
+                ),
+            },
+        )
+        assert healthy_res.status_code == 200
+        assert healthy_res.json()["anomalies_detected"] == 0
+
+        hikari_res = await client.post(
+            "/api/evidence/raw",
+            headers=headers,
+            json={
+                "session_id": sid,
+                "source_label": "campusos-api",
+                "raw_content": (
+                    "2026-11-29 10:15:42.891 ERROR 12345 --- [nio-8080-exec-4] com.zaxxer.hikari.pool.HikariPool : "
+                    "HikariPool-1 - Connection is not available, request timed out after 30000ms."
+                ),
+            },
+        )
+        assert hikari_res.status_code == 200
+        assert hikari_res.json()["anomalies_detected"] == 1
+
+        # Verify phantom evidence IDs like [ev-104] cannot be attached as hypotheses
+        class DummyCtx:
+            def __init__(self, st):
+                self.deps = StateDeps(state=st)
+
+        ctx = DummyCtx(InvestigationState(session_id=sid, incident_title="CampusOS"))
+        msg = add_hypothesis(ctx, "Fake cause", ["ev-104"], 0.9)
+        assert "Cannot register hypothesis" in msg
+        assert ctx.deps.state.hypotheses == []

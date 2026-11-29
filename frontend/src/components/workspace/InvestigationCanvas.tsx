@@ -8,6 +8,7 @@ interface InvestigationCanvasProps {
   canvasState: InvestigationState;
   backendOnline: boolean;
   backendSynced?: boolean;
+  isSyntheticScenario?: boolean;
   onUpdateCanvasState: (updates: Partial<InvestigationState>) => void;
   onRemediationDecision: (decision: "APPROVED" | "REJECTED") => void;
   onCitationClick: (evidenceId: string) => void;
@@ -43,6 +44,7 @@ export function InvestigationCanvas({
   canvasState,
   backendOnline,
   backendSynced = false,
+  isSyntheticScenario = true,
   onUpdateCanvasState,
   onRemediationDecision,
   onCitationClick,
@@ -125,8 +127,8 @@ export function InvestigationCanvas({
         </div>
       </section>
 
-      {/* Optional Example Investigation Loader when fresh */}
-      {isFreshState && onLoadExampleInvestigation && (
+      {/* Optional Example Investigation Loader when fresh (synthetic scenarios only) */}
+      {isFreshState && onLoadExampleInvestigation && isSyntheticScenario && (
         <div className="p-3.5 rounded-xl border border-dashed border-white/[0.12] bg-[#0B120F] flex items-center justify-between gap-3">
           <div className="text-xs text-muted font-sans leading-relaxed">
             {backendSynced

@@ -54,15 +54,25 @@ export const MessageItem = React.memo(function MessageItem({
             : "bg-[#0D1411] border-white/[0.08] text-foreground shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]"
         )}
       >
-        {/* Tool execution pills only when actual tool events occurred */}
+        {/* Tool execution pills only when actual tool events occurred (clearly mark simulated demo tools) */}
         {message.tools && message.tools.length > 0 && (
           <div className="mb-3 flex flex-wrap gap-1.5 border-b border-white/[0.07] pb-2.5">
             {message.tools.map((t, idx) => (
               <span
                 key={idx}
-                className="inline-flex items-center gap-1.5 text-[11px] font-mono bg-black/40 text-accent px-2 py-0.5 rounded border border-white/[0.08]"
+                className={cn(
+                  "inline-flex items-center gap-1.5 text-[11px] font-mono bg-black/40 px-2 py-0.5 rounded border",
+                  t.isSimulated
+                    ? "text-warning/90 border-warning/30"
+                    : "text-accent border-white/[0.08]"
+                )}
               >
-                <Cpu className="w-3 h-3 text-accent" />
+                <Cpu className={cn("w-3 h-3", t.isSimulated ? "text-warning/90" : "text-accent")} />
+                {t.isSimulated && (
+                  <span className="uppercase tracking-wider text-[10px] text-warning/80">
+                    Simulated:
+                  </span>
+                )}
                 <span className="font-semibold">{t.name}</span>
                 <span className="text-slate-400">({t.result})</span>
               </span>
